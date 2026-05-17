@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drug Side Effects Prediction</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <div class="container">
+    <h1 class="title">Drug Side Effects Prediction System</h1>
+
+    <p class="subtitle">
+      Enter drug details to get a prediction result.
+      <br />
+      (Frontend demo connected to Flask backend.)
+    </p>
+
+    <!-- Form submits to /predict using POST -->
+    <form class="form-card" action="/predict" method="POST">
+      <div class="field">
+        <label for="drug_name">Drug Name</label>
+        <input
+          type="text"
+          id="drug_name"
+          name="drug_name"
+          placeholder="e.g., Amoxicillin"
+          required
+          autocomplete="off"
+        />
+
+        <!-- Autocomplete dropdown (medicine suggestions) -->
+        <div id="drug_suggestions" class="suggestions" style="display: none;"></div>
+      </div>
+
+
+      <div class="field-grid">
+        <div class="field">
+          <label for="age">Age</label>
+          <input
+            type="number"
+            id="age"
+            name="age"
+            placeholder="e.g., 45"
+            min="0"
+            required
+          />
+        </div>
+
+        <div class="field">
+          <label for="gender">Gender</label>
+          <select id="gender" name="gender" required>
+            <option value="">Select</option>
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="dosage">Dosage</label>
+        <input
+          type="number"
+          id="dosage"
+          name="dosage"
+          placeholder="e.g., 500"
+          step="0.01"
+          required
+        />
+      </div>
+
+      <div class="field">
+        <label for="symptoms">Symptoms</label>
+        <textarea
+          id="symptoms"
+          name="symptoms"
+          rows="4"
+          placeholder="Describe symptoms (optional but recommended)"
+        ></textarea>
+      </div>
+
+      <div class="buttons">
+        <button type="submit" class="btn btn-primary">Predict</button>
+        <button type="button" class="btn btn-secondary" onclick="clearForm()">Clear</button>
+        <button type="button" class="btn btn-danger" onclick="exitApp()">Exit</button>
+      </div>
+    </form>
+
+    <!-- Result box (only shows if Flask passes `result`) -->
+    {% if result %}
+      <div class="result-card {{ result.css_class|default('') }}" role="status" aria-live="polite">
+        <h2 class="result-title">Prediction Result</h2>
+        <div class="result-label">{{ result.label }}</div>
+
+        {% if result.risk_probability is not none %}
+          <div class="risk-percentage">Risk Probability: <strong>{{ result.risk_probability }}%</strong></div>
+        {% endif %}
+
+        <div class="result-note">{{ result.note }}</div>
+
+        <h3 class="result-subtitle">Input Summary</h3>
+        <ul class="result-list">
+          {% for k, v in result.inputs.items() %}
+            <li><strong>{{ k }}:</strong> {{ v }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% else %}
+      <div class="result-card result-card-empty">
+        <h2 class="result-title">Prediction Result</h2>
+        <div class="result-note">Click <strong>Predict</strong> to see the output here.</div>
+      </div>
+    {% endif %}
+
+  </div>
+
+  <script>
+    // Clear button: reset the form inputs
+    function clearForm() {
+      const form = document.querySelector('form');
+      form.reset();
+      hideSuggestions();
+    }
+
+    // Exit button: close the tab (works in many browsers)
+    function exitApp() {
+      window.close();
+      // If the browser blocks closing, fallback to redirecting to home page
+      setTimeout(() => {
+        window.location.href = '/';
+      }, 200);
+    }
+
+    
+    // Autocomplete logic for Drug Name
+    
+    const drugInput = document.getElementById('drug_name');
+    const suggestionsBox = document.getElementById('drug_suggestions');
+
+    let lastRequestId = 0;
+
+    function hideSuggestions() {
+      suggestionsBox.style.display = 'none';
+      suggestionsBox.innerHTML = '';
+    }
+
+    function renderSuggestions(items) {
+      suggestionsBox.innerHTML = '';
+
+      items.forEach((name) => {
+        const item = document.createElement('div');
+        item.className = 'suggestion-item';
+        item.textContent = name;
+
+        // When user clicks a suggestion, fill the input
+        item.addEventListener('click', () => {
+          drugInput.value = name;
+          hideSuggestions();
+        });
+
+        suggestionsBox.appendChild(item);
+      });
+
+      // Show dropdown if we have items
+      suggestionsBox.style.display = items.length ? 'block' : 'none';
+    }
+
+    // Fetch suggestions from Flask as user types
+    drugInput.addEventListener('input', async () => {
+      const query = drugInput.value.trim();
+
+      // If input is empty, hide dropdown
+      if (!query) {
+        hideSuggestions();
+        return;
+      }
+
+      const requestId = ++lastRequestId;
+
+      try {
+        const resp = await fetch(`/suggest?query=${encodeURIComponent(query)}`);
+        const data = await resp.json();
+
+        // Prevent race conditions: only render the latest response
+        if (requestId !== lastRequestId) return;
+
+        renderSuggestions(data);
+      } catch (err) {
+        // If something fails, just hide the dropdown
+        hideSuggestions();
+      }
+    });
+
+    // Hide suggestions when user clicks outside the dropdown
+    document.addEventListener('click', (e) => {
+      const clickedInside = e.target === drugInput || suggestionsBox.contains(e.target);
+      if (!clickedInside) hideSuggestions();
+    });
+  </script>
+
+</body>
+</html>
+
